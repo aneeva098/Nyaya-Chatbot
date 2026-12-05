@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nyaya – Gig Worker Complaint Assistant</title>
+<style>
+:root{--bg:#f6f1e7;--card:#fffdf8;--ink:#1f2937;--mute:#6b7280;--brand:#b45309;--brand2:#92400e;--user:#1f4e5f;--line:#e7dfcf;--ok:#15803d;--bad:#b91c1c}
+@media(prefers-color-scheme:dark){:root{--bg:#14110d;--card:#1e1a14;--ink:#f3ece0;--mute:#a39a8a;--brand:#f59e0b;--brand2:#fbbf24;--user:#2c6e86;--line:#3a3328}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans Devanagari",sans-serif}
+.app{max-width:560px;margin:0 auto;height:100dvh;display:flex;flex-direction:column}
+header{padding:14px 16px;display:flex;gap:12px;align-items:center;border-bottom:1px solid var(--line);background:var(--card)}
+.logo{width:40px;height:40px;border-radius:12px;background:var(--brand);color:#fff;display:grid;place-items:center;font-weight:700;font-size:20px}
+header h1{margin:0;font-size:18px}header p{margin:0;font-size:13px;color:var(--mute)}
+#chat{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:10px}
+.msg{max-width:86%;padding:10px 14px;border-radius:16px;white-space:pre-wrap;animation:in .2s ease}
+.bot{background:var(--card);border:1px solid var(--line);border-bottom-left-radius:4px;align-self:flex-start}
+.me{background:var(--user);color:#fff;border-bottom-right-radius:4px;align-self:flex-end}
+@keyframes in{from{opacity:0;transform:translateY(6px)}to{opacity:1}}
+#panel{border-top:1px solid var(--line);background:var(--card);padding:12px 16px calc(12px + env(safe-area-inset-bottom));max-height:55dvh;overflow-y:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip,.btn{font:inherit;border:1.5px solid var(--brand);color:var(--brand2);background:transparent;padding:9px 14px;border-radius:999px;cursor:pointer;min-height:44px}
+.chip.on{background:var(--brand);color:#fff}
+.btn{background:var(--brand);color:#fff;border-radius:12px;width:100%;margin-top:10px;font-weight:600}
+.btn.ghost{background:transparent;color:var(--brand2)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+input[type=text],input[type=tel]{font:inherit;width:100%;padding:11px 12px;border:1.5px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);margin-bottom:8px}
+label.c{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin:6px 0}
+label.c input{margin-top:4px;width:20px;height:20px;flex:none}
+.rec{text-align:center}
+.mic{width:96px;height:96px;border-radius:50%;border:0;background:var(--brand);color:#fff;font-size:38px;cursor:pointer;box-shadow:0 0 0 0 rgba(180,83,9,.5)}
+.mic.live{background:var(--bad);animation:pulse 1.2s infinite}
+@keyframes pulse{70%{box-shadow:0 0 0 22px rgba(185,28,28,0)}100%{box-shadow:0 0 0 0 rgba(185,28,28,0)}}
+.timer{font-size:22px;font-variant-numeric:tabular-nums;margin:10px 0 2px}
+.hint{color:var(--mute);font-size:13px}
+audio{width:100%;margin-top:10px}
+.thumbs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px}.thumbs img{width:72px;height:72px;object-fit:cover;border-radius:10px;border:1px solid var(--line)}
+.lang{display:flex;gap:8px}.lang .chip{flex:1}
+.err{color:var(--bad);font-size:14px;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="app">
+  <header><div class="logo">न्</div><div><h1>Nyaya · न्याय</h1><p id="sub">Your voice. Your complaint.</p></div></header>
+  <div id="chat" aria-live="polite"></div>
+  <div id="panel"></div>
+</div>
+
+<script>
+/* ====== CONFIG: paste your Apps Script Web App URL ====== */
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzb-HeN-Ot8uy2kmsj2wYgX3yJDI6Pm7Oa8I_HgsWKZvbA7Sd4vjPC-7xN2qD48qdY/exec";   // e.g. "https://script.google.com/macros/s/AKfycb.../exec"
+const MAX_SECONDS = 180;
+/* ======================================================= */
+
+const UI={en:{sub:"Nyaya Vaani · Your voice. Your complaint.",
+ hello:"Namaste 🙏 I'm Nyaya (Nyaya Vaani). I help gig and platform workers register complaints. Answer a few quick questions by tapping, then tell us your story in your own voice.\n\nChoose a language to begin.",
+ next:"Next",multi:"Select all that apply, then tap Next.",
+ recQ:"Now, in your own words, tell us what happened. Tap the mic and speak in any language (up to 3 minutes).\n\nTry to include: what happened, when, and who was involved.",
+ contactQ:"Would you like to share your contact details so we can follow up?",
+ shareYes:"Yes, share my details",shareNo:"No, keep me anonymous",
+ detailsQ:"Please enter your details (all optional).",
+ consentQ:"Do you agree to share this recording and your answers to register your complaint?",
+ agree:"Yes, I agree",
+ name:"Name",phone:"Phone number",city:"City",cont:"Continue",
+ tap:"Tap to record",stop:"Tap to stop",again:"Record again",use:"Use this recording",
+ sending:"Sending your complaint…",
+ done:"✅ Your complaint is registered.\n\nYour Complaint Number: ",keep:"\n\nPlease note it down. You will need it to follow up.",
+ fail:"Could not send right now. Your complaint is saved on this phone. Tap Retry.",retry:"Retry",
+ micErr:"Microphone not available. Please allow microphone access in your browser and try again.",
+ new:"Register another complaint",meRec:"🎤 Voice complaint recorded",
+ evQ:"How would you like to share the details of your complaint?",evVoice:"🎤 Record complaint via voice",evImg:"📷 Upload images",evSkip:"⏭ Skip",
+ imgQ:"Please add up to 3 photos or screenshots (for example: payment screen, blocked ID message, chat with support).",pickImg:"Choose images",useImg:"Use these images",imgMeta:" image(s) added",skipped:"Skipped"},
+hi:{sub:"न्याय वाणी · आपकी आवाज़। आपकी शिकायत।",
+ hello:"नमस्ते 🙏 मैं न्याय (न्याय वाणी) हूँ। मैं गिग और प्लेटफ़ॉर्म कामगारों की शिकायत दर्ज करने में मदद करता हूँ। कुछ सवालों के जवाब दबाकर दीजिए, फिर अपनी आवाज़ में अपनी बात बताइए।",
+ next:"आगे",multi:"जो लागू हों सब चुनें, फिर 'आगे' दबाएँ।",
+ recQ:"अब अपने शब्दों में बताइए क्या हुआ। माइक दबाकर किसी भी भाषा में बोलिए (अधिकतम 3 मिनट)।\n\nबताइए: क्या हुआ, कब हुआ, और कौन शामिल था।",
+ contactQ:"क्या आप अपनी संपर्क जानकारी देना चाहेंगे ताकि हम आपसे जुड़ सकें?",
+ shareYes:"हाँ, जानकारी दूँगा/दूँगी",shareNo:"नहीं, गुमनाम रखें",
+ detailsQ:"कृपया अपनी जानकारी भरें (सब वैकल्पिक)।",
+ consentQ:"क्या आप शिकायत दर्ज करने के लिए यह रिकॉर्डिंग और अपने जवाब साझा करने की सहमति देते/देती हैं?",
+ agree:"हाँ, सहमत हूँ",
+ name:"नाम",phone:"फ़ोन नंबर",city:"शहर",cont:"जारी रखें",
+ tap:"रिकॉर्ड करने के लिए दबाएँ",stop:"रोकने के लिए दबाएँ",again:"फिर से रिकॉर्ड करें",use:"यह रिकॉर्डिंग इस्तेमाल करें",
+ sending:"आपकी शिकायत भेजी जा रही है…",
+ done:"✅ आपकी शिकायत दर्ज हो गई है।\n\nआपका शिकायत नंबर: ",keep:"\n\nकृपया इसे लिख लें। आगे की जानकारी के लिए यह ज़रूरी होगा।",
+ fail:"अभी भेज नहीं सके। आपकी शिकायत इस फ़ोन में सुरक्षित है। 'फिर कोशिश करें' दबाएँ।",retry:"फिर कोशिश करें",
+ micErr:"माइक्रोफ़ोन उपलब्ध नहीं है। कृपया ब्राउज़र में माइक की अनुमति दें और दोबारा कोशिश करें।",
+ new:"एक और शिकायत दर्ज करें",meRec:"🎤 आवाज़ में शिकायत रिकॉर्ड हुई",
+ evQ:"आप अपनी शिकायत का ब्योरा कैसे देना चाहेंगे?",evVoice:"🎤 आवाज़ में शिकायत रिकॉर्ड करें",evImg:"📷 तस्वीरें अपलोड करें",evSkip:"⏭ छोड़ें",
+ imgQ:"कृपया अधिकतम 3 फ़ोटो या स्क्रीनशॉट जोड़ें (जैसे: पेमेंट स्क्रीन, ब्लॉक आईडी का संदेश, सपोर्ट के साथ चैट)।",pickImg:"तस्वीरें चुनें",useImg:"ये तस्वीरें इस्तेमाल करें",imgMeta:" तस्वीर जोड़ी गई",skipped:"छोड़ा"}};
+
+/* Every question is multiple choice. v = value saved to the sheet (English). */
+const O=(v,en,hi)=>({v,en,hi:hi||en});
+const Q=[
+ {k:"age",q:["How old are you?","आपकी उम्र क्या है?"],o:[O("18–25","18–25 years","18–25 वर्ष"),O("26–35","26–35 years","26–35 वर्ष"),O("36–45","36–45 years","36–45 वर्ष"),O("46+","46 or above","46 या अधिक")]},
+ {k:"gender",q:["What is your gender?","आपका लिंग क्या है?"],o:[O("Female","Female","महिला"),O("Male","Male","पुरुष"),O("Other / Prefer not to say","Other / Prefer not to say","अन्य / बताना नहीं चाहते")]},
+ {k:"platform",q:["Which platform is your complaint about?","आपकी शिकायत किस प्लेटफ़ॉर्म के बारे में है?"],
+  o:[O("Urban Company","Urban Company"),O("Snabbit","Snabbit"),O("Yes Madam","Yes Madam"),O("Zepto","Zepto"),O("Blinkit","Blinkit"),O("Swiggy","Swiggy"),O("Zomato","Zomato"),O("Amazon","Amazon"),O("Ola / Uber / Rapido","Ola / Uber / Rapido"),O("Other","Other","अन्य")]},
+ {k:"duration",q:["How long have you worked on this platform?","आप इस प्लेटफ़ॉर्म पर कितने समय से काम कर रहे हैं?"],o:[O("Less than 6 months","Less than 6 months","6 महीने से कम"),O("6 months–1 year","6 months – 1 year","6 महीने – 1 साल"),O("1–3 years","1 – 3 years","1 – 3 साल"),O("More than 3 years","More than 3 years","3 साल से अधिक")]},
+ {k:"problems",multi:true,q:["What problems are you facing?","आप किन समस्याओं का सामना कर रहे हैं?"],o:[
+  O("Long or inflexible working hours","Long or inflexible working hours","काम के लंबे या अनिश्चित घंटे"),
+  O("Unexpected payment deductions","Unexpected payment deductions","अचानक पैसे कटना"),
+  O("Difficulty contacting platform support","Difficulty contacting platform support","प्लेटफ़ॉर्म सपोर्ट से संपर्क में दिक्कत"),
+  O("Insufficient bookings or work","Insufficient bookings or work","काम/बुकिंग कम मिलना"),
+  O("Cancellation penalty or fine","Cancellation penalty or fine","कैंसिलेशन पर जुर्माना"),
+  O("Unsafe working conditions","Unsafe working conditions","असुरक्षित कार्य परिस्थितियाँ"),
+  O("Unfair ratings or customer complaints","Unfair ratings or customer complaints","गलत रेटिंग या ग्राहक शिकायतें"),
+  O("Account blocked or deactivated","Account blocked or deactivated","अकाउंट/आईडी ब्लॉक होना"),
+  O("Delayed payment or incentives","Delayed payment or incentives","भुगतान या इंसेंटिव में देरी"),
+  O("Target pressure","Target pressure","टारगेट का दबाव"),
+  O("Discrimination or unfair treatment","Discrimination or unfair treatment","भेदभाव या अनुचित व्यवहार"),
+  O("Other","Other","अन्य")]},
+ {k:"benefits",q:["Does the platform provide any social-security or welfare benefit (insurance, accident cover, etc.)?","क्या प्लेटफ़ॉर्म कोई सामाजिक सुरक्षा या कल्याण लाभ (बीमा, दुर्घटना कवर आदि) देता है?"],o:[O("Yes","Yes","हाँ"),O("No","No","नहीं"),O("Not sure","Not sure","पता नहीं")]},
+ {k:"benefitExp",q:["How has your experience of these benefits been?","इन लाभों का आपका अनुभव कैसा रहा?"],o:[O("Good","Good","अच्छा"),O("Partly delivered","Partly delivered","आंशिक रूप से मिला"),O("Bad","Bad","खराब"),O("Not aware","Not aware","जानकारी नहीं है"),O("Not availed","Not availed","लाभ नहीं लिया")]},
+ {k:"reported",q:["Have you already reported this problem to anyone?","क्या आपने यह समस्या पहले किसी को बताई है?"],o:[O("Yes","Yes","हाँ"),O("No","No","नहीं")]},
+ {k:"reportedTo",multi:true,skip:a=>a.reported!=="Yes",q:["Whom did you report it to?","आपने किसे बताया?"],o:[O("Platform customer support","Platform customer support","प्लेटफ़ॉर्म कस्टमर सपोर्ट"),O("Worker association or NGO","Worker association or NGO","वर्कर यूनियन या NGO"),O("Labour department","Labour department","श्रम विभाग"),O("Police","Police","पुलिस"),O("Other","Other","अन्य")]},
+ {k:"resolved",skip:a=>a.reported!=="Yes",q:["Was the problem resolved?","क्या समस्या का समाधान हुआ?"],o:[O("Yes","Yes","हाँ"),O("Partly","Partly","आंशिक"),O("No","No","नहीं")]},
+ {k:"shram",q:["Are you registered on the e-Shram portal?","क्या आप ई-श्रम पोर्टल पर पंजीकृत हैं?"],o:[O("Registered","Registered","पंजीकृत हूँ"),O("Not registered","Not registered","पंजीकृत नहीं हूँ"),O("Tried, but could not complete","Tried, but could not complete","कोशिश की, पूरा नहीं हो सका"),O("Not sure","Not sure","पता नहीं"),O("Prefer not to say","Prefer not to say","बताना नहीं चाहते")]}
+];
+const SECTOR={"Urban Company":"Home services","Snabbit":"Home services","Yes Madam":"Home services","Zepto":"Quick commerce","Blinkit":"Quick commerce","Swiggy":"Food delivery","Zomato":"Food delivery","Amazon":"E-commerce delivery","Ola / Uber / Rapido":"Ride-hailing","Other":"Other"};
+
+let L="en",A={},rec={blob:null,secs:0,images:[]},mr=null,stream=null,tick=null;
+const chat=document.getElementById("chat"),panel=document.getElementById("panel");
+const t=k=>UI[L][k], li=()=>L==="hi"?1:0;
+function say(x,who="bot"){const d=document.createElement("div");d.className="msg "+who;d.textContent=x;chat.appendChild(d);chat.scrollTop=chat.scrollHeight}
+function el(h){const d=document.createElement("div");d.innerHTML=h;return d}
+function btn(x,c,f){const b=document.createElement("button");b.className=c;b.textContent=x;b.onclick=f;return b}
+
+function start(){A={};rec={blob:null,secs:0,images:[]};chat.innerHTML="";L="en";document.documentElement.lang="en";
+ document.getElementById("sub").textContent=UI.en.sub;
+ say(UI.en.hello);panel.innerHTML="";const w=el('<div class="lang"></div>');
+ w.firstChild.append(btn("English","chip",()=>pick("en","English")),btn("हिन्दी","chip",()=>pick("hi","हिन्दी")));panel.append(w)}
+function pick(l,label){L=l;A.language=l==="hi"?"Hindi":"English";document.documentElement.lang=l;
+ document.getElementById("sub").textContent=t("sub");say(label,"me");ask(0)}
+
+function ask(i){
+ while(i<Q.length&&Q[i].skip&&Q[i].skip(A))i++;
+ if(i>=Q.length)return askEvidence();
+ const q=Q[i];say(q.q[li()]+(q.multi?"\n("+t("multi")+")":""));panel.innerHTML="";
+ const w=el('<div class="chips"></div>').firstChild;
+ const done=lbl=>{say(lbl,"me");ask(i+1)};
+ if(!q.multi){q.o.forEach(o=>w.append(btn(o[L],"chip",()=>{A[q.k]=o.v;if(q.k==="platform")A.sector=SECTOR[o.v];done(o[L])})));panel.append(w);return}
+ const sel=new Set(),nx=btn(t("next"),"btn",()=>{const os=[...sel].map(j=>q.o[j]);A[q.k]=os.map(o=>o.v);done(os.map(o=>o[L]).join(", "))});nx.disabled=true;
+ q.o.forEach((o,j)=>{const c=btn(o[L],"chip",()=>{sel.has(j)?sel.delete(j):sel.add(j);c.classList.toggle("on");nx.disabled=!sel.size});w.append(c)});
+ panel.append(w,nx)}
+
+function askEvidence(){
+ say(t("evQ"));panel.innerHTML="";const w=el('<div class="chips"></div>').firstChild;
+ w.append(btn(t("evVoice"),"chip",()=>{A.evidenceType="Voice";say(t("evVoice"),"me");askRecord()}),
+          btn(t("evImg"),"chip",()=>{A.evidenceType="Images";say(t("evImg"),"me");askImages()}),
+          btn(t("evSkip"),"chip",()=>{A.evidenceType="Skipped";say(t("skipped"),"me");askContact()}));panel.append(w)}
+
+function compress(file){return new Promise((res,rej)=>{const img=new Image(),u=URL.createObjectURL(file);
+ img.onload=()=>{const m=1280,s=Math.min(1,m/Math.max(img.width,img.height)),c=document.createElement("canvas");c.width=Math.round(img.width*s);c.height=Math.round(img.height*s);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height);c.toBlob(b=>{URL.revokeObjectURL(u);b?res(b):rej(new Error("image"))},"image/jpeg",.7)};
+ img.onerror=()=>rej(new Error("Could not read image"));img.src=u})}
+function askImages(){
+ say(t("imgQ"));panel.innerHTML="";
+ const w=el('<div><input type="file" id="fi" accept="image/*" multiple hidden><div class="thumbs" id="th"></div><div class="err" id="ie"></div></div>');
+ const fi=w.querySelector("#fi"),th=w.querySelector("#th"),use=btn(t("useImg"),"btn",()=>{say("📷 "+rec.images.length+t("imgMeta"),"me");askContact()});
+ use.disabled=true;rec.images=[];
+ const pickB=btn(t("pickImg"),"btn ghost",()=>fi.click());
+ fi.onchange=async()=>{w.querySelector("#ie").textContent="";
+  for(const f of [...fi.files]){if(rec.images.length>=3)break;
+   try{const b=await compress(f);rec.images.push(b);const im=document.createElement("img");im.src=URL.createObjectURL(b);th.append(im)}catch(e){w.querySelector("#ie").textContent=e.message}}
+  fi.value="";use.disabled=!rec.images.length};
+ panel.append(w,pickB,use)}
+
+function askRecord(){
+ say(t("recQ"));panel.innerHTML="";
+ const w=el(`<div class="rec"><button class="mic" id="mic" aria-label="record">🎤</button><div class="timer" id="tm">0:00</div><div class="hint" id="rh">${t("tap")}</div><div id="pb"></div><div class="err" id="re"></div></div>`);
+ panel.append(w);const mic=w.querySelector("#mic"),tm=w.querySelector("#tm"),rh=w.querySelector("#rh"),pb=w.querySelector("#pb"),re=w.querySelector("#re");
+ const fmt=s=>Math.floor(s/60)+":"+String(s%60).padStart(2,"0");let n=0;
+ async function begin(){
+  re.textContent="";pb.innerHTML="";
+  try{stream=await navigator.mediaDevices.getUserMedia({audio:true})}catch(e){re.textContent=t("micErr");return}
+  const mt=["audio/webm;codecs=opus","audio/webm","audio/mp4","audio/ogg;codecs=opus"].find(x=>window.MediaRecorder&&MediaRecorder.isTypeSupported(x))||"";
+  const ch=[];mr=new MediaRecorder(stream,mt?{mimeType:mt}:{});
+  mr.ondataavailable=e=>e.data.size&&ch.push(e.data);
+  mr.onstop=()=>{stream.getTracks().forEach(x=>x.stop());clearInterval(tick);
+   rec.blob=new Blob(ch,{type:mr.mimeType||mt||"audio/webm"});rec.secs=n;mic.classList.remove("live");rh.textContent=t("tap");
+   const a=document.createElement("audio");a.controls=true;a.src=URL.createObjectURL(rec.blob);pb.innerHTML="";pb.append(a);
+   pb.append(btn(t("use"),"btn",()=>{say(t("meRec")+" ("+fmt(rec.secs)+")","me");askContact()}));
+   pb.append(btn(t("again"),"btn ghost",()=>{pb.innerHTML="";tm.textContent="0:00"}))};
+  n=0;tm.textContent="0:00";mr.start();mic.classList.add("live");rh.textContent=t("stop");
+  tick=setInterval(()=>{n++;tm.textContent=fmt(n);if(n>=MAX_SECONDS)mr.stop()},1000)}
+ mic.onclick=()=>{mr&&mr.state==="recording"?mr.stop():begin()}}
+
+function askContact(){
+ say(t("contactQ"));panel.innerHTML="";const w=el('<div class="chips"></div>').firstChild;
+ w.append(btn(t("shareYes"),"chip",()=>{say(t("shareYes"),"me");askDetails()}),
+          btn(t("shareNo"),"chip",()=>{say(t("shareNo"),"me");askConsent()}));panel.append(w)}
+function askDetails(){
+ say(t("detailsQ"));panel.innerHTML="";
+ const w=el(`<div><input type="text" id="nm" placeholder="${t("name")}" autocomplete="name"><input type="tel" id="ph" placeholder="${t("phone")}" autocomplete="tel" inputmode="tel"><input type="text" id="ct" placeholder="${t("city")}" autocomplete="address-level2"></div>`);
+ panel.append(w,btn(t("cont"),"btn",()=>{A.name=w.querySelector("#nm").value.trim();A.phone=w.querySelector("#ph").value.trim();A.city=w.querySelector("#ct").value.trim();askConsent()}))}
+function askConsent(){
+ say(t("consentQ"));panel.innerHTML="";const w=el('<div class="chips"></div>').firstChild;
+ w.append(btn(t("agree"),"chip",()=>{say(t("agree"),"me");A.consent=true;submit()}));panel.append(w)}
+
+function b64(b){return new Promise(r=>{const f=new FileReader();f.onload=()=>r(f.result.split(",")[1]);f.readAsDataURL(b)})}
+async function submit(){
+ say(t("sending"));panel.innerHTML="";
+ const p={...A,action:"submit",audioSeconds:rec.secs};
+ if(A.evidenceType==="Voice"&&rec.blob)p.audio={mime:rec.blob.type,data:await b64(rec.blob)};
+ if(A.evidenceType==="Images"&&rec.images.length)p.images=await Promise.all(rec.images.map(async b=>({mime:"image/jpeg",data:await b64(b)})));
+ try{
+  if(!SCRIPT_URL)throw new Error("SCRIPT_URL is empty in index.html");
+  // text/plain keeps this a simple request: no CORS pre-flight needed with Apps Script
+  const r=await fetch(SCRIPT_URL,{method:"POST",headers:{"Content-Type":"text/plain;charset=utf-8"},body:JSON.stringify(p)});
+  const j=await r.json();if(!j.ok)throw new Error(j.error);
+  say(t("done")+j.id+t("keep"));panel.innerHTML="";panel.append(btn(t("new"),"btn",start));
+ }catch(e){console.error(e);say(t("fail")+"\n("+(e.message||e)+")");panel.append(btn(t("retry"),"btn",submit))}}
+start();
+</script>
+</body>
+</html>
